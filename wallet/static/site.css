@@ -4,6 +4,12 @@ body{margin:0;color:var(--ink);background:#fbfcff;font:16px/1.55 "Segoe UI",Aria
 .wrap{width:min(1160px,90%);margin:auto}
 main{padding-bottom:5rem}
 .sandbox{text-align:center;padding:8px 0;color:#455e85}
+.demo{margin-top:22px;padding:16px;background:#edf3ff;border-radius:14px}
+.demo small{margin-top:3px}
+.demo .tools{margin-bottom:0;gap:8px}
+.demo .tools button{width:auto;padding:9px 12px}
+fieldset:disabled{margin:0;padding:0;min-width:0;border:none}
+button:disabled{opacity:.55;cursor:not-allowed}
 header{border-bottom:1px solid var(--line);background:white}
 .bar,.row,nav,.brand,.identity,.receipt{display:flex;align-items:center;gap:1.5rem}
 .bar{justify-content:space-between;flex-wrap:wrap}

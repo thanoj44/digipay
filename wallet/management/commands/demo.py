@@ -8,16 +8,25 @@ from wallet.models import Deposit, Entry, School, Student, User
 
 
 class Command(BaseCommand):
-    help = "Create local fictional demo accounts once."
+    help = "Create fictional accounts locally or in an explicitly temporary preview."
+
+    def add_arguments(self, parser):
+        parser.add_argument("--preview", action="store_true")
 
     @transaction.atomic
     def handle(self, **options):
-        if settings.PRODUCTION:
+        if options["preview"] and not settings.TEMPORARY_PREVIEW:
+            return
+        if settings.PRODUCTION and not settings.TEMPORARY_PREVIEW:
             raise CommandError("Disabled in production.")
         if User.objects.filter(username__endswith="@demo.invalid").exists():
             self.stdout.write("Demo accounts already present. Existing data unchanged.")
             return
-        school = School.objects.create(name="Maple Grove School", upi="sample@invalid")
+        school = School.objects.create(
+            name="Maple Grove School",
+            upi="sample@invalid",
+            is_demo=settings.TEMPORARY_PREVIEW,
+        )
 
         def account(role, name):
             email = role + "@demo.invalid"
@@ -60,4 +69,49 @@ class Command(BaseCommand):
             student=child, amount=6500, shop=shop, actor=shop, kind="sale", note="Lunch"
         )
         Deposit.objects.create(student=child, amount=10000, reference="000000000002")
+        if settings.TEMPORARY_PREVIEW:
+            store = User.objects.create_user(
+                "books@demo.invalid", school=school, first_name="Bookshop", role="shop"
+            )
+            for index, (name, grade, credit, sale, outlet, note) in enumerate(
+                [
+                    ("Nisha Kapoor", "6A", 30000, 4500, store, "Math notebook"),
+                    ("Kabir Rao", "8C", 15000, 7500, shop, "Lunch and fruit"),
+                    ("Anaya Shah", "5B", 40000, 8000, store, "Art supplies"),
+                ],
+                start=3,
+            ):
+                family = User.objects.create_user(
+                    f"family{index}@demo.invalid", school=school, role="parent"
+                )
+                student = Student.objects.create(
+                    parent=family, name=name, grade=grade, frozen=False, pin=child.pin
+                )
+                funding = Deposit.objects.create(
+                    student=student,
+                    amount=credit,
+                    reference=f"{index:012d}",
+                    status="approved",
+                    reviewed_by=admin,
+                    reviewed_at=timezone.now(),
+                )
+                Entry.objects.create(
+                    student=student,
+                    amount=credit,
+                    actor=admin,
+                    deposit=funding,
+                    kind="credit",
+                    note=funding.reference,
+                )
+                Entry.objects.create(
+                    student=student,
+                    amount=sale,
+                    actor=outlet,
+                    shop=outlet,
+                    kind="sale",
+                    note=note,
+                )
+            Entry.objects.create(
+                actor=admin, shop=store, amount=5000, kind="payout", note="000000000006"
+            )
         self.stdout.write("Demo ready. See README for logins.")

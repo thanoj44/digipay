@@ -20,6 +20,33 @@ from .views import Purchase, apply
 FAST = ["django.contrib.auth.hashers.MD5PasswordHasher"]
 
 
+@override_settings(PASSWORD_HASHERS=FAST)
+class DemoTests(TestCase):
+    @override_settings(TEMPORARY_PREVIEW=True, PRODUCTION=True)
+    def test_read_only_preview(self):
+        call_command("demo", preview=True)
+        call_command("demo", preview=True)
+        self.assertEqual(Student.objects.count(), 4)
+        self.assertEqual(Entry.objects.count(), 9)
+        self.assertContains(self.client.get("/login/"), "Explore a sample school")
+        for role in ("shop", "parent", "manager"):
+            self.assertRedirects(self.client.post("/demo/", {"role": role}), "/app/")
+            self.assertContains(self.client.get("/app/"), "Read-only demo")
+            self.assertEqual(self.client.post("/password/", {}).status_code, 403)
+        self.client.post("/app/invoice/")
+        self.assertFalse(School.objects.get().invoice_requested)
+        self.client.post("/logout/")
+        response = self.client.post("/login/", {"username": "parent@demo.invalid", "password": "Maple-Pilot-42"})
+        self.assertRedirects(response, "/app/")
+        self.assertContains(self.client.get("/app/"), "₹435.00")
+
+    @override_settings(TEMPORARY_PREVIEW=False)
+    def test_no_public_login_outside_preview(self):
+        call_command("demo", preview=True)
+        self.assertFalse(User.objects.exists())
+        self.assertEqual(self.client.post("/demo/", {"role": "manager"}).status_code, 404)
+
+
 class Fixture:
     def setUp(self):
         self.school = School.objects.create(name="Maple", upi="example@invalid")

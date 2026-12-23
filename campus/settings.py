@@ -132,7 +132,8 @@ DATABASES = {
 
 
 def preview_context(request):
-    return {"temporary_preview": TEMPORARY_PREVIEW}
+    from django.conf import settings
+    return {"temporary_preview": settings.TEMPORARY_PREVIEW}
 
 
 if os.getenv("PGHOST"):

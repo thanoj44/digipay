@@ -7,6 +7,7 @@
     <p>One school card for lunch, stationery and more. Parents set the limits. Students pay with a scan and a PIN, no phone needed.</p>
     <div class="row"><a class="btn big" href="/signup/">Start a free trial <b>→</b></a><a href="#how">See how it works ↓</a></div>
     <small>14 days free &nbsp; · &nbsp; No credit card required</small>
+    {% if temporary_preview and not user.is_authenticated %}{% include "demo.html" %}{% endif %}
   </div>
   <div class="scene" aria-label="Example student card and lunch receipt">
     <svg class="orbit" viewBox="0 0 500 460" aria-hidden="true">

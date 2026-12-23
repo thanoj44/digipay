@@ -1,0 +1,34 @@
+# Optional paid database. This is not the active preview Blueprint.
+services:
+  - type: web
+    name: digipay-durable
+    runtime: docker
+    branch: render-pilot
+    plan: free
+    region: singapore
+    autoDeployTrigger: 'off'
+    healthCheckPath: /health/
+    envVars:
+      - key: MODE
+        value: production
+      - key: TEMPORARY_PREVIEW
+        value: "0"
+      - key: SIGNING_SEED
+        generateValue: true
+      - key: FIELD_SEED
+        generateValue: true
+      - key: PGHOST
+        fromDatabase: {name: digipay-durable-db, property: host}
+      - key: PGDATABASE
+        fromDatabase: {name: digipay-durable-db, property: database}
+      - key: PGUSER
+        fromDatabase: {name: digipay-durable-db, property: user}
+      - key: PGPASSWORD
+        fromDatabase: {name: digipay-durable-db, property: password}
+databases:
+  - name: digipay-durable-db
+    region: singapore
+    plan: 0.1c-256mb
+    diskSizeGB: 1
+    postgresMajorVersion: "17"
+    ipAllowList: []

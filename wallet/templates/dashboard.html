@@ -2,6 +2,7 @@
 {% load display static %}
 {% block content %}
 <script src="{% static 'wallet.js' %}" defer></script>
+{% if school.is_demo %}{% include "demo.html" %}{% endif %}
 <div class="bar title"><div><div class="kicker">{{ user.get_role_display }} · {{ school }}</div>
 <h2>{% if user.role == 'manager' %}School overview{% elif user.role == 'parent' %}Family wallet{% else %}{{ user.first_name }}{% endif %}</h2></div>
 <a class="btn light" href="#activity">View activity ↓</a></div>
@@ -9,7 +10,7 @@
 {% if user.role == 'manager' %}
 <div class="bar"><p>{% if school.paid %}Subscription{% else %}Free trial{% endif %} through {{ school.through }} · School #{{ school.id }} · ₹1,499/month by invoice</p>
 {% if school.invoice_requested %}<strong>Invoice requested</strong>{% else %}
-<form method="post" action="/app/invoice/">{% csrf_token %}<button>Request invoice</button></form>{% endif %}</div>
+<form method="post" action="/app/invoice/">{% csrf_token %}<button {% if school.is_demo %}disabled{% endif %}>Request invoice</button></form>{% endif %}</div>
 <div class="grid">
   <article>Students<h2>{{ count }}</h2></article>
   <article>In wallets<h2>{{ balance|rupees }}</h2></article>
@@ -27,8 +28,8 @@
 {% for d in deposits %}
   <div class="bar line"><div><strong>{{ d.student.name }} · {{ d.amount|rupees }}</strong><br>{{ d.reference }} · {{ d.created }}</div>
   <form method="post" action="/app/review/">{% csrf_token %}<input type="hidden" name="target" value="{{ d.pk }}">
-    <button name="decision" value="approved">Verified in bank · Approve</button>
-    <button class="light" name="decision" value="declined">Decline</button>
+    <button name="decision" value="approved" {% if school.is_demo %}disabled{% endif %}>Verified in bank · Approve</button>
+    <button class="light" name="decision" value="declined" {% if school.is_demo %}disabled{% endif %}>Decline</button>
   </form></div>
 {% empty %}<p>No pending transfers.</p>{% endfor %}</article>
 <div class="grid two">

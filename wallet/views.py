@@ -3,17 +3,19 @@ import uuid
 from decimal import Decimal
 
 from django import forms
+from django.conf import settings
 from django.contrib import messages
 from django.contrib.auth import login
 from django.contrib.auth.decorators import login_required
 from django.contrib.auth.forms import AuthenticationForm
 from django.contrib.auth.hashers import check_password, make_password
 from django.contrib.auth.password_validation import validate_password
+from django.contrib.auth.views import PasswordChangeView
 from django.core.exceptions import PermissionDenied, ValidationError
 from django.core.paginator import Paginator
 from django.db import IntegrityError, connection, transaction
 from django.db.models import Q, Sum
-from django.http import HttpResponse
+from django.http import Http404, HttpResponse
 from django.shortcuts import get_object_or_404, redirect, render
 from django.utils import timezone
 from django.views.decorators.cache import never_cache
@@ -34,6 +36,40 @@ class Login(AuthenticationForm):
 
     def clean_username(self):
         return self.cleaned_data["username"].lower()
+
+
+@require_POST
+def demo_login(request):
+    role = request.POST.get("role")
+    if not settings.TEMPORARY_PREVIEW or role not in ("manager", "parent", "shop"):
+        raise Http404
+    if request.user.is_authenticated and not getattr(
+        request.user.school, "is_demo", False
+    ):
+        raise PermissionDenied
+    account = get_object_or_404(
+        User,
+        school__is_demo=True,
+        username=f"{role}@demo.invalid",
+        role=role,
+        is_active=True,
+        is_staff=False,
+        is_superuser=False,
+    )
+    login(request, account, backend="django.contrib.auth.backends.ModelBackend")
+    return redirect("/app/")
+
+
+class ChangePassword(PasswordChangeView):
+    template_name = "form.html"
+    success_url = "/app/"
+
+    def dispatch(self, request, *args, **kwargs):
+        if request.user.is_authenticated and getattr(
+            request.user.school, "is_demo", False
+        ):
+            raise PermissionDenied
+        return super().dispatch(request, *args, **kwargs)
 
 
 class Account(forms.Form):
@@ -434,6 +470,11 @@ def apply(user, action, form):
 @sensitive_post_parameters()
 def submit(request, action):
     user = request.user
+    if getattr(user.school, "is_demo", False):
+        messages.info(
+            request, "Shared demo data is read-only. Create a trial to make changes."
+        )
+        return redirect("/app/")
     if not user.school_id or action not in ACTIONS.get(user.role, {}):
         raise PermissionDenied
     form = ACTIONS[user.role][action](request.POST)

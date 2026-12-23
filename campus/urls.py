@@ -16,10 +16,8 @@ urlpatterns = [
         ),
     ),
     path("logout/", auth.LogoutView.as_view()),
-    path(
-        "password/",
-        auth.PasswordChangeView.as_view(template_name="form.html", success_url="/app/"),
-    ),
+    path("demo/", views.demo_login),
+    path("password/", views.ChangePassword.as_view()),
     path("signup/", views.signup),
     path("app/", views.dashboard),
     path("app/export/", views.export),

@@ -1,0 +1,14 @@
+<section class="demo">
+  {% if user.school.is_demo %}
+    <strong>Read-only demo · {{ user.get_role_display }}</strong>
+    <small>Switch roles to explore Maple Grove School. <a href="/signup/">Create your own trial</a> to make changes.</small>
+  {% else %}
+    <strong>Explore a sample school</strong>
+    <small>Choose a role to try the read-only demo. No password needed.</small>
+  {% endif %}
+  <form method="post" action="/demo/" class="tools">{% csrf_token %}
+    <button name="role" value="manager">School admin</button>
+    <button name="role" value="parent">Parent</button>
+    <button name="role" value="shop">Shopkeeper</button>
+  </form>
+</section>

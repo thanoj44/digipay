@@ -14,7 +14,7 @@ docker compose exec web python manage.py demo
 
 Or use `make demo` (GNU Make, `PYTHON=python3` if required). `make up` omits demo data. `bootstrap.py` generates an ignored `.env` once. Use a clean checkout without the legacy `.env`. Keep the generated passwords safe; changing `.env` alone does not rotate a password in an existing Postgres volume.
 
-Open <http://127.0.0.1:8098>. Demo password: `Maple-Pilot-42` for all three local logins. Demo creation is disabled under `MODE=production`. Never reuse this database publicly.
+Open <http://127.0.0.1:8098>. Demo password: `Maple-Pilot-42` for all three local logins. Production disables demo creation except in the isolated temporary preview. Never reuse the local database publicly.
 
 1. `parent@demo.invalid` — copy the code under the QR, inspect the wallet and daily limit. The starting balance is ₹435. A saved SVG can be printed for a USB QR reader configured as a keyboard without a return suffix.
 2. `shop@demo.invalid` — paste the code, enter items, ₹40 and school PIN `654321`. A successful purchase brings the wallet to ₹395 and the shop balance to ₹105. Never enter a banking PIN.
@@ -23,6 +23,8 @@ Open <http://127.0.0.1:8098>. Demo password: `Maple-Pilot-42` for all three loca
 Or create a school at `/signup/`, configure an example UPI ID, enrol a child and create a shop. Each account currently needs its own unique email. Deliver temporary credentials privately. Parents activate cards by setting a PIN and daily limit. Five wrong attempts freeze a card. Reporting a lost card rotates its QR code.
 
 ## Daily tasks
+
+On the public Render preview, use the **School admin**, **Parent** or **Shopkeeper** buttons on the home or login page. The shared school uses the three sample logins above, with read-only access. Startup recreates fictional data on empty temporary storage. Sign up separately to try writes. One-click access is disabled outside the temporary preview.
 
 - **Families:** the spending meter shows gross purchases against the daily limit in India time. Spendable funds are capped by the smaller of wallet balance and unused allowance. Active wallets below ₹100 show a top-up shortcut. Copy a card code, save its QR or print the card without the account history. Keep QR copies private. Clipboard access needs localhost or HTTPS.
 - **Shops:** scan the QR, enter items, choose a preset or type the exact amount, then ask the student to enter the school PIN. Presets only fill the form. Find a receipt by number and give that number to the office for corrections.
@@ -39,7 +41,7 @@ The `cryptography` AES-SIV implementation protects school UPI IDs, deposit refer
 
 ## Operating the pilot
 
-The Render Blueprint on `render-pilot` runs a free Docker preview in Singapore. `TEMPORARY_PREVIEW=1` uses ephemeral SQLite with one sync worker. Accounts and records can disappear after inactivity, restarts or redeployment. The public preview starts without demo users. Use fictional records only. For durable storage provision dedicated PostgreSQL, set the four `PG*` variables described in PILOT.md, and remove `TEMPORARY_PREVIEW`. Render generates `SIGNING_SEED` and `FIELD_SEED` instead of using local secrets. Preserve both seeds with secure backups; restoring encrypted records requires the same `FIELD_SEED`. Render supplies `RENDER_EXTERNAL_HOSTNAME` and `PORT`. Startup applies migrations and checks the encryption key. Deploy code changes manually from Render.
+The Render Blueprint on `render-pilot` runs a free Docker preview in Singapore. `TEMPORARY_PREVIEW=1` uses ephemeral SQLite with one sync worker. Accounts and records can disappear after inactivity, restarts or redeployment. Use fictional records only. For durable storage see [the PostgreSQL guide](RENDER.md). Render generates `SIGNING_SEED` and `FIELD_SEED` instead of using local secrets. Preserve both seeds with secure backups; restoring encrypted records requires the same `FIELD_SEED`. Render supplies `RENDER_EXTERNAL_HOSTNAME` and `PORT`. Startup applies migrations and checks the encryption key. Deploy code changes manually from Render.
 
 | Make | Compose equivalent |
 | --- | --- |

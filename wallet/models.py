@@ -13,6 +13,7 @@ def trial_end():
 
 
 class School(models.Model):
+    is_demo = models.BooleanField(default=False, editable=False)
     name = models.CharField(max_length=120)
     upi = ProtectedText(max_length=100, blank=True)
     paid = models.BooleanField(default=False)

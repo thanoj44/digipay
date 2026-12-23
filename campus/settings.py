@@ -22,6 +22,12 @@ MODE = os.getenv("MODE", "local")
 if MODE not in ("local", "production"):
     raise RuntimeError("MODE must be local or production")
 PRODUCTION = MODE == "production"
+TEMPORARY_PREVIEW = (
+    PRODUCTION and bool(os.getenv("RENDER_EXTERNAL_HOSTNAME"))
+    and os.getenv("TEMPORARY_PREVIEW") == "1" and not os.getenv("PGHOST")
+)
+if TEMPORARY_PREVIEW and os.getenv("WEB_CONCURRENCY") != "1":
+    raise RuntimeError("Temporary preview must use a single sync worker")
 DEBUG = False
 hosts = os.getenv("HOSTS") or os.getenv("RENDER_EXTERNAL_HOSTNAME")
 ALLOWED_HOSTS = (hosts or "localhost,127.0.0.1").split(",")
@@ -47,7 +53,7 @@ if not PRODUCTION and not FIELD_KEY and (BASE_DIR / ".env").exists():
 if PRODUCTION:
     if not FIELD_KEY or len(bytes.fromhex(FIELD_KEY)) != 64:
         raise RuntimeError("Provide FIELD_KEY as 128 hex characters")
-    if len(SECRET_KEY) < 50 or not os.getenv("PGHOST") or not hosts:
+    if len(SECRET_KEY) < 50 or (not os.getenv("PGHOST") and not TEMPORARY_PREVIEW) or not hosts:
         raise RuntimeError("Set SECRET_KEY (50+ characters), HOSTS and PGHOST")
     SECURE_SSL_REDIRECT = True
     SECURE_PROXY_SSL_HEADER = ("HTTP_X_FORWARDED_PROTO", "https")
@@ -105,6 +111,7 @@ TEMPLATES = [
                 "django.template.context_processors.request",
                 "django.contrib.auth.context_processors.auth",
                 "django.contrib.messages.context_processors.messages",
+                "campus.settings.preview_context",
             ],
         },
     },
@@ -119,9 +126,13 @@ WSGI_APPLICATION = "campus.wsgi.application"
 DATABASES = {
     "default": {
         "ENGINE": "django.db.backends.sqlite3",
-        "NAME": BASE_DIR / "db.sqlite3",
+        "NAME": Path("/home/digipay/preview.sqlite3") if TEMPORARY_PREVIEW else BASE_DIR / "db.sqlite3",
     }
 }
+
+
+def preview_context(request):
+    return {"temporary_preview": TEMPORARY_PREVIEW}
 
 
 if os.getenv("PGHOST"):

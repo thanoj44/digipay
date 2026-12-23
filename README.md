@@ -39,7 +39,7 @@ The `cryptography` AES-SIV implementation protects school UPI IDs, deposit refer
 
 ## Operating the pilot
 
-The Render Blueprint on `render-pilot` uses Docker and a private free PostgreSQL instance in Singapore. Render generates `SIGNING_SEED` and `FIELD_SEED` instead of using local secrets. Preserve both seeds with secure backups; restoring the database requires the same `FIELD_SEED`. Render supplies `RENDER_EXTERNAL_HOSTNAME` and `PORT`. Startup applies migrations and checks the encryption key. The public pilot starts without demo users. Use fictional records only. Free databases expire; plan a backup or upgrade before expiry. Deploy code changes manually from Render.
+The Render Blueprint on `render-pilot` runs a free Docker preview in Singapore. `TEMPORARY_PREVIEW=1` uses ephemeral SQLite with one sync worker. Accounts and records can disappear after inactivity, restarts or redeployment. The public preview starts without demo users. Use fictional records only. For durable storage provision dedicated PostgreSQL, set the four `PG*` variables described in PILOT.md, and remove `TEMPORARY_PREVIEW`. Render generates `SIGNING_SEED` and `FIELD_SEED` instead of using local secrets. Preserve both seeds with secure backups; restoring encrypted records requires the same `FIELD_SEED`. Render supplies `RENDER_EXTERNAL_HOSTNAME` and `PORT`. Startup applies migrations and checks the encryption key. Deploy code changes manually from Render.
 
 | Make | Compose equivalent |
 | --- | --- |

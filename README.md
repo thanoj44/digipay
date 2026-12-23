@@ -24,7 +24,16 @@ Or create a school at `/signup/`, configure an example UPI ID, enrol a child and
 
 ## Daily tasks
 
-On the public Render preview, use the **School admin**, **Parent** or **Shopkeeper** buttons on the home or login page. The shared school uses the three sample logins above, with read-only access. Startup recreates fictional data on empty temporary storage. Sign up separately to try writes. One-click access is disabled outside the temporary preview.
+On the public Render preview or local development instance, use **School admin**, **Parent**, **Shopkeeper** or **Superadmin** on the home or login page. Each visitor gets an editable premium sandbox. Switch roles without logging out. Signing out starts a new sandbox; old test data may remain on disk until the instance resets. Use only fictional details. No demo role grants Django staff rights. One-click access is disabled on the durable production service.
+
+### Try the whole workflow
+
+1. Choose **Shopkeeper**, select Aarav, choose **Snack ₹20**, enter `654321` and confirm. The receipt and shop balance update. The seeded canteen already has ₹140 in sales.
+2. Switch to **School admin** and approve the pending ₹100 top-up. Open **Parent**: Aarav's wallet should now show ₹515. Generate a fictional reference to request another top-up. A newly enrolled child requires activation in the parent dashboard.
+3. In **School admin**, find the purchase under transaction history and issue a refund before settling. Open the canteen under Shop balances to record a simulated payout. New families and outlets have **Open parent** and **Open shop** buttons in this demo. They do not need separate credentials.
+4. Switch to **Superadmin** to create another school, activate its premium plan, extend access, suspend or resume operations and inspect the change log. **Open school** takes you into that school's administration. The top-level role buttons return to the first family and shop of the current school. Open the original school from Superadmin to return to Maple Grove.
+
+For a **real platform owner**, run `python manage.py createsuperuser` from a trusted console connected to the intended database (`make admin` for local Docker). Use a private account, sign in through `/admin/`, then open `/schools/`. The real school console requires both staff and superuser permissions and excludes sandbox schools. There is no default privileged password. Restrict access to staff tools before launch.
 
 - **Families:** the spending meter shows gross purchases against the daily limit in India time. Spendable funds are capped by the smaller of wallet balance and unused allowance. Active wallets below ₹100 show a top-up shortcut. Copy a card code, save its QR or print the card without the account history. Keep QR copies private. Clipboard access needs localhost or HTTPS.
 - **Shops:** scan the QR, enter items, choose a preset or type the exact amount, then ask the student to enter the school PIN. Presets only fill the form. Find a receipt by number and give that number to the office for corrections.

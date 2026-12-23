@@ -1,9 +1,9 @@
 import csv
 import uuid
+from datetime import timedelta
 from decimal import Decimal
 
 from django import forms
-from django.conf import settings
 from django.contrib import messages
 from django.contrib.auth import login
 from django.contrib.auth.decorators import login_required
@@ -14,15 +14,16 @@ from django.contrib.auth.views import PasswordChangeView
 from django.core.exceptions import PermissionDenied, ValidationError
 from django.core.paginator import Paginator
 from django.db import IntegrityError, connection, transaction
-from django.db.models import Q, Sum
-from django.http import Http404, HttpResponse
+from django.db.models import Count, Q, Sum
+from django.http import Http404, HttpResponse, JsonResponse
 from django.shortcuts import get_object_or_404, redirect, render
 from django.utils import timezone
 from django.views.decorators.cache import never_cache
 from django.views.decorators.debug import sensitive_post_parameters
 from django.views.decorators.http import require_POST
 
-from .models import Deposit, Entry, School, Student, User
+from .models import Deposit, Entry, School, SchoolEvent, Student, User
+from .sandbox import accounts, enabled
 
 
 def health(request):
@@ -36,28 +37,6 @@ class Login(AuthenticationForm):
 
     def clean_username(self):
         return self.cleaned_data["username"].lower()
-
-
-@require_POST
-def demo_login(request):
-    role = request.POST.get("role")
-    if not settings.TEMPORARY_PREVIEW or role not in ("manager", "parent", "shop"):
-        raise Http404
-    if request.user.is_authenticated and not getattr(
-        request.user.school, "is_demo", False
-    ):
-        raise PermissionDenied
-    account = get_object_or_404(
-        User,
-        school__is_demo=True,
-        username=f"{role}@demo.invalid",
-        role=role,
-        is_active=True,
-        is_staff=False,
-        is_superuser=False,
-    )
-    login(request, account, backend="django.contrib.auth.backends.ModelBackend")
-    return redirect("/app/")
 
 
 class ChangePassword(PasswordChangeView):
@@ -82,12 +61,21 @@ class Account(forms.Form):
         validators=[validate_password],
     )
 
+    def __init__(self, *args, demo=False, **kwargs):
+        super().__init__(*args, **kwargs)
+        if demo:
+            self.fields.pop("password")
+
     def create(self, school, role, name):
         email = self.cleaned_data["email"].lower()
+        if school.workspace and school.user_set.filter(email=email).exists():
+            raise ValidationError(
+                "This email already belongs to a member of this school."
+            )
         return User.objects.create_user(
+            uuid.uuid4().hex if school.workspace else email,
             email,
-            email,
-            self.cleaned_data["password"],
+            self.cleaned_data.get("password"),
             first_name=name,
             role=role,
             school=school,
@@ -97,6 +85,113 @@ class Account(forms.Form):
 class Signup(Account):
     school = forms.CharField(label="School name", max_length=120)
     field_order = ["school", "email", "password"]
+
+
+@never_cache
+@login_required
+@sensitive_post_parameters()
+def schools(request):
+    actor = request.user
+    demo = (
+        actor.role == "operator"
+        and actor.school_id
+        and actor.school.is_demo
+        and actor.school.workspace
+        and enabled()
+    )
+    if demo:
+        visible = School.objects.filter(is_demo=True, workspace=actor.school.workspace)
+    elif actor.is_staff and actor.is_superuser:
+        visible = School.objects.filter(is_demo=False, workspace__isnull=True)
+    else:
+        raise PermissionDenied
+    workspace = actor.school.workspace if demo else None
+    action = request.POST.get("action")
+    form = Signup(request.POST if action == "create" else None, demo=bool(demo))
+    if request.method == "POST":
+        try:
+            with transaction.atomic():
+                if action == "create":
+                    if not form.is_valid():
+                        raise ValidationError("Check the school details below.")
+                    school = School.objects.create(
+                        name=form.cleaned_data["school"],
+                        is_demo=bool(demo),
+                        workspace=workspace,
+                    )
+                    form.create(school, "manager", school.name)
+                    event = "Created school and administrator"
+                else:
+                    target = Target(request.POST)
+                    if not target.is_valid():
+                        raise Http404
+                    school = get_object_or_404(
+                        visible.select_for_update(), pk=target.cleaned_data["target"]
+                    )
+                    if action in ("pause", "resume"):
+                        school.suspended = action == "pause"
+                        event = (
+                            "Suspended operations"
+                            if school.suspended
+                            else "Resumed operations"
+                        )
+                    elif action in ("premium", "trial"):
+                        school.paid = action == "premium"
+                        school.through = timezone.localdate() + timedelta(
+                            days=364 if school.paid else 13
+                        )
+                        school.invoice_requested = False
+                        event = (
+                            "Activated premium for one year"
+                            if school.paid
+                            else "Started 14-day trial"
+                        )
+                    elif action == "extend":
+                        school.through = max(
+                            school.through, timezone.localdate()
+                        ) + timedelta(days=30)
+                        school.invoice_requested = False
+                        event = "Extended access by 30 days"
+                    else:
+                        raise PermissionDenied
+                    school.save()
+                SchoolEvent.objects.create(actor=actor, school=school, action=event)
+        except IntegrityError:
+            form.add_error("email", "This administrator email is in use.")
+        except ValidationError as error:
+            messages.error(request, error.messages[0])
+        else:
+            messages.success(request, f"{school.name}: {event}.")
+            return redirect("/schools/")
+    query = request.GET.get("q", "").strip()[:100]
+    rows = (
+        visible.filter(name__icontains=query)
+        .annotate(
+            students_count=Count("user__children", distinct=True),
+            shops_count=Count("user", filter=Q(user__role="shop"), distinct=True),
+        )
+        .order_by("-id")
+    )
+    page = Paginator(rows, 20).get_page(request.GET.get("page"))
+    for row in page:
+        row.manager = row.user_set.filter(role="manager").first()
+    return render(
+        request,
+        "schools.html",
+        {
+            "school": actor.school,
+            "schools": page,
+            "form": form,
+            "query": query,
+            "count": visible.count(),
+            "premium": visible.filter(paid=True).count(),
+            "paused": visible.filter(suspended=True).count(),
+            "today": timezone.localdate(),
+            "events": SchoolEvent.objects.filter(school__in=visible)
+            .select_related("school")
+            .order_by("-pk")[:15],
+        },
+    )
 
 
 @sensitive_post_parameters()
@@ -181,7 +276,12 @@ class Refund(Target):
 
 
 class Purchase(forms.Form):
-    card = forms.UUIDField(label="Scan QR or enter card code")
+    card = forms.UUIDField(
+        label="Student card",
+        widget=forms.TextInput(
+            attrs={"placeholder": "Scan QR or paste card code", "autocomplete": "off"}
+        ),
+    )
     note = forms.CharField(label="Items", max_length=100)
     amount = money()
     pin = pin()
@@ -244,10 +344,24 @@ def filtered(entries, params):
 @login_required
 def dashboard(request):
     user = request.user
+    if user.is_superuser or user.role == "operator":
+        return redirect("/schools/")
     if not user.school_id or user.role not in ACTIONS:
         return redirect("/admin/")
     school = user.school
-    context = {name: form(auto_id=False) for name, form in ACTIONS[user.role].items()}
+    context = {
+        name: form(
+            auto_id=False,
+            **({"demo": bool(school.workspace)} if issubclass(form, Account) else {}),
+        )
+        for name, form in ACTIONS[user.role].items()
+    }
+    if school.workspace:
+        members = accounts(school).filter(school=school)
+        context.update(
+            has_shop=members.filter(role="shop").exists(),
+            has_parent=members.filter(role="parent").exists(),
+        )
     entries = history(user)
     context.update(
         school=school,
@@ -264,7 +378,7 @@ def dashboard(request):
         term = request.GET.get("q", "").strip()[:100]
         if term:
             students = students.filter(
-                Q(name__icontains=term) | Q(parent__username__icontains=term)
+                Q(name__icontains=term) | Q(parent__email__icontains=term)
             )
         students = students.annotate(
             available=net("entries", "credit", "sale")
@@ -310,10 +424,38 @@ def dashboard(request):
             deposits=Deposit.objects.filter(student__parent=user).order_by("-id")[:20],
         )
     else:
+        if school.workspace:
+            context["cards"] = Student.objects.filter(parent__school=school).order_by(
+                "id"
+            )
         context.update(
-            volume=entries.filter(created__date=timezone.localdate()).total("sale")
+            volume=entries.filter(created__date=timezone.localdate()).total("sale"),
+            latest=entries.filter(kind="sale").first(),
         )
     return render(request, "dashboard.html", context)
+
+
+@never_cache
+@login_required
+@require_POST
+def lookup(request):
+    user = request.user
+    if user.role != "shop" or not user.school_id or user.school.suspended:
+        raise PermissionDenied
+    try:
+        card = forms.UUIDField().clean(request.POST.get("card"))
+    except ValidationError:
+        return JsonResponse(
+            {"error": "Scan a valid card or paste its complete code."}, status=400
+        )
+    student = Student.objects.filter(card=card, parent__school=user.school).first()
+    if not student:
+        return JsonResponse(
+            {"error": "Card not found at this school. Check the code."}, status=404
+        )
+    return JsonResponse(
+        {"name": student.name, "grade": student.grade, "frozen": student.frozen}
+    )
 
 
 def purchase(user, data):
@@ -340,7 +482,7 @@ def purchase(user, data):
         raise ValidationError("Insufficient funds.")
     student.failures = 0
     student.save(update_fields=["failures"])
-    Entry.objects.create(
+    receipt = Entry.objects.create(
         actor=user,
         shop=shop,
         student=student,
@@ -349,13 +491,17 @@ def purchase(user, data):
         kind="sale",
         key=data["key"],
     )
-    return f"₹{data['amount']:.2f} charged to {student.name}."
+    return f"Payment successful · ₹{data['amount']:.2f} charged to {student.name}. Receipt #{receipt.pk}."
 
 
 @transaction.atomic
 def apply(user, action, form):
     data = form.cleaned_data
     school = user.school
+    if school.suspended and action != "freeze":
+        raise ValidationError(
+            "School suspended. Ask the superadmin to resume operations."
+        )
     if action == "invoice":
         school.invoice_requested = True
         school.save(update_fields=["invoice_requested"])
@@ -377,6 +523,8 @@ def apply(user, action, form):
             Student.objects.create(
                 parent=parent, name=data["name"], grade=data["grade"]
             )
+        if school.workspace:
+            return "Account created. Use Open parent or Open shop below to continue."
         return "Account created. Share credentials privately and ask the user to change their password."
     if action == "bank":
         school.upi = data["upi"]
@@ -470,20 +618,31 @@ def apply(user, action, form):
 @sensitive_post_parameters()
 def submit(request, action):
     user = request.user
-    if getattr(user.school, "is_demo", False):
-        messages.info(
-            request, "Shared demo data is read-only. Create a trial to make changes."
-        )
-        return redirect("/app/")
     if not user.school_id or action not in ACTIONS.get(user.role, {}):
         raise PermissionDenied
-    form = ACTIONS[user.role][action](request.POST)
+    if user.school.is_demo and not (user.school.workspace and enabled()):
+        raise PermissionDenied
+    form_type = ACTIONS[user.role][action]
+    form = form_type(
+        request.POST,
+        **(
+            {"demo": bool(user.school.workspace)}
+            if issubclass(form_type, Account)
+            else {}
+        ),
+    )
     if not form.is_valid():
         for field, errors in form.errors.items():
             messages.error(request, f"{field.capitalize()}: {errors[0]}")
     else:
         try:
             result = apply(user, action, form)
+        except Http404:
+            if action != "charge":
+                raise
+            messages.error(
+                request, "Card not found at your school. Scan the latest QR code."
+            )
         except IntegrityError:
             messages.error(
                 request,

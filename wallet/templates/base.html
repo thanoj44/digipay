@@ -10,7 +10,7 @@
 <header><div class="wrap bar">
   <a href="/" class="brand"><span></span>DigiPay</a>
   {% if user.is_authenticated %}
-    <nav><a href="/app/">Dashboard</a>{% if not user.school.is_demo %}<a href="/password/">Password</a>{% endif %}</nav>
+    <nav><a href="/app/">Dashboard</a>{% if user.is_superuser %}<a href="/admin/">Staff tools</a>{% endif %}{% if not user.school.is_demo %}<a href="/password/">Password</a>{% endif %}</nav>
     <form method="post" action="/logout/">{% csrf_token %}<button class="light">Sign out</button></form>
   {% else %}
     <nav><a href="/#how">How it works</a><a href="/#pricing">Pricing</a></nav>

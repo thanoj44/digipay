@@ -1,14 +1,15 @@
 <section class="demo">
-  {% if user.school.is_demo %}
-    <strong>Read-only demo · {{ user.get_role_display }}</strong>
-    <small>Switch roles to explore Maple Grove School. <a href="/signup/">Create your own trial</a> to make changes.</small>
+  {% if user.school.workspace %}
+    <strong>Premium demo</strong> · {{ user.get_role_display }}
+    <small>Your changes follow you as you switch roles. Signing out starts a fresh demo.</small>
   {% else %}
-    <strong>Explore a sample school</strong>
-    <small>Choose a role to try the read-only demo. No password needed.</small>
+    <strong>Try the premium demo</strong>
+    <small>Choose a starting role. Explore every workflow in your own sample school.</small>
   {% endif %}
   <form method="post" action="/demo/" class="tools">{% csrf_token %}
-    <button name="role" value="manager">School admin</button>
-    <button name="role" value="parent">Parent</button>
-    <button name="role" value="shop">Shopkeeper</button>
+    <button name="role" value="manager" {% if user.role == 'manager' %}aria-current="page"{% endif %}>School admin</button>
+    {% if not user.is_authenticated or has_parent or user.role == 'operator' %}<button name="role" value="parent" {% if user.role == 'parent' %}aria-current="page"{% endif %}>Parent</button>{% endif %}
+    {% if not user.is_authenticated or has_shop or user.role == 'operator' %}<button name="role" value="shop" {% if user.role == 'shop' %}aria-current="page"{% endif %}>Shopkeeper</button>{% endif %}
+    <button name="role" value="operator" {% if user.role == 'operator' %}aria-current="page"{% endif %}>Superadmin</button>
   </form>
 </section>

@@ -1,0 +1,43 @@
+{% extends 'base.html' %}
+{% block content %}
+{% if school.workspace %}{% include "demo.html" %}{% endif %}
+<div class="title"><div class="kicker">Superadmin</div><h2>School management</h2></div>
+{% if school.workspace %}<p>Only schools in this demo are shown. Open a school to enrol students, add shops and manage payments.</p>{% endif %}
+<div class="grid metrics">
+  <article>Schools<h2>{{ count }}</h2></article>
+  <article>Premium plans<h2>{{ premium }}</h2></article>
+  <article>Suspended<h2>{{ paused }}</h2></article>
+</div>
+<article>
+  <details {% if form.errors %}open{% endif %}><summary>＋ Create school</summary>
+    <p>Create a school and its administrator on a 14-day trial. You can activate premium below.</p>
+    <form method="post">{% csrf_token %}{{ form.as_div }}<button name="action" value="create">Create school</button></form>
+  </details>
+</article>
+<article>
+  <form class="filters"><label>Search schools<input name="q" value="{{ query }}" placeholder="School name"></label><button>Search</button><a href="/schools/">Clear</a></form>
+  {% for s in schools %}
+    <div class="bar line"><div><h3>{{ s.name }}</h3>
+      <small>{{ s.manager.email }} · {{ s.students_count }} student{{ s.students_count|pluralize }} · {{ s.shops_count }} shop{{ s.shops_count|pluralize }}</small>
+      <small>{% if s.paid %}Premium{% else %}Trial{% endif %} through {{ s.through }} {% if s.invoice_requested %} · Invoice requested{% endif %}</small></div>
+      {% if s.suspended %}<span class="status off">Suspended</span>{% elif s.through < today %}<span class="status off">Expired</span>{% else %}<span class="status">Active</span>{% endif %}
+    </div>
+    <div class="tools">
+      {% if school.workspace and s.manager %}{% include "switch.html" with member=s.manager label="Open school" %}{% endif %}
+      <details><summary>Manage access</summary>
+        <form method="post" class="tools">{% csrf_token %}<input type="hidden" name="target" value="{{ s.pk }}">
+          {% if not s.paid %}<button name="action" value="premium">Activate premium · 1 year</button>{% else %}<button class="light" name="action" value="trial">Replace with 14-day trial</button>{% endif %}
+          <button class="light" name="action" value="extend">Extend 30 days</button>
+          {% if s.suspended %}<button name="action" value="resume">Resume operations</button>{% else %}<button class="danger" name="action" value="pause">Suspend operations</button>{% endif %}
+        </form>
+        <small>Plan changes clear invoice requests. Suspension stops new transactions and enrolment. Records stay accessible.</small>
+      </details>
+    </div>
+  {% empty %}<p>No schools found.</p>{% endfor %}
+  {% if schools.has_previous %}<a href="{% querystring page=schools.previous_page_number %}">← Previous</a>{% endif %}
+  {% if schools.has_next %}<a href="{% querystring page=schools.next_page_number %}">Next →</a>{% endif %}
+</article>
+<article><h3>Recent changes</h3>
+{% for event in events %}<div class="line">{{ event.school.name }} · {{ event.action }}<small>{{ event.created }} · {{ event.actor.email|default:event.actor.username }}</small></div>
+{% empty %}<p>School and plan changes will appear here.</p>{% endfor %}</article>
+{% endblock %}

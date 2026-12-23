@@ -7,7 +7,21 @@ main{padding-bottom:5rem}
 .demo{margin-top:22px;padding:16px;background:#edf3ff;border-radius:14px}
 .demo small{margin-top:3px}
 .demo .tools{margin-bottom:0;gap:8px}
-.demo .tools button{width:auto;padding:9px 12px}
+.demo .tools button{width:auto;padding:9px 12px;background:white;color:var(--blue);border:1px solid #cddcff}
+.demo .tools button:hover,.demo .tools button[aria-current]{background:var(--blue);color:white}
+.demo .tools{margin-top:12px}
+.demo{border:1px solid #d4e0ff}
+.demo strong{color:#1849c9}
+.demo strong:before{content:"✦ ";color:#9a5a00}
+.summary,.metrics article:first-child{background:#123da9;color:white}
+.summary p,.summary a{color:white}
+.receipt-print{margin-top:18px}
+.checkout form>button:not([type]){width:100%;padding:16px}
+.checkout .tools{gap:6px}
+.checkout .tools button{padding:9px}
+.check-card{display:flex;align-items:center;gap:10px;color:#006947;font-size:14px}
+.check-card button{margin:4px 0;padding:9px 12px;white-space:nowrap}
+.danger{background:#9b321f}
 fieldset:disabled{margin:0;padding:0;min-width:0;border:none}
 button:disabled{opacity:.55;cursor:not-allowed}
 header{border-bottom:1px solid var(--line);background:white}
@@ -85,6 +99,7 @@ input[type=checkbox]{display:inline-block;width:18px;height:18px;vertical-align:
 .print small{text-align:center;user-select:all}
 .print .tools{justify-content:center}
 @media print{
+  .grid>div:has(.receipt-print.selected)>p{display:none}
   header,main>*:not(:has(.selected)),main article:not(.selected),.selected .tools,.selected small,.selected .status{display:none!important}
   main .grid{display:block}
   .selected{width:85mm;padding:5mm;break-inside:avoid}

@@ -14,6 +14,8 @@ def trial_end():
 
 class School(models.Model):
     is_demo = models.BooleanField(default=False, editable=False)
+    workspace = models.UUIDField(null=True, db_index=True, editable=False)
+    suspended = models.BooleanField(default=False)
     name = models.CharField(max_length=120)
     upi = ProtectedText(max_length=100, blank=True)
     paid = models.BooleanField(default=False)
@@ -29,7 +31,12 @@ class User(AbstractUser):
     school = models.ForeignKey(School, on_delete=models.PROTECT, null=True)
     role = models.CharField(
         max_length=12,
-        choices=[("manager", "School admin"), ("parent", "Parent"), ("shop", "Shop")],
+        choices=[
+            ("manager", "School admin"),
+            ("parent", "Parent"),
+            ("shop", "Shop"),
+            ("operator", "Superadmin"),
+        ],
         blank=True,
     )
 
@@ -61,12 +68,26 @@ class Student(models.Model):
 
 class Deposit(models.Model):
     student = models.ForeignKey(Student, on_delete=models.PROTECT)
-    reference = ProtectedText(max_length=12, unique=True)
+    reference = ProtectedText(max_length=12)
+    scope = models.PositiveBigIntegerField(default=0, editable=False)
     amount = models.PositiveIntegerField()
     status = models.CharField(max_length=10, default="pending")
     created = models.DateTimeField(auto_now_add=True)
     reviewed_by = models.ForeignKey(User, null=True, on_delete=models.PROTECT)
     reviewed_at = models.DateTimeField(null=True)
+
+    class Meta:
+        constraints = [
+            models.UniqueConstraint(
+                fields=["scope", "reference"], name="unique_deposit_reference"
+            )
+        ]
+
+    def save(self, *args, **kwargs):
+        if self._state.adding:
+            school = self.student.parent.school
+            self.scope = school.pk if school.is_demo else 0
+        super().save(*args, **kwargs)
 
 
 class Ledger(models.QuerySet):
@@ -79,6 +100,7 @@ class Ledger(models.QuerySet):
 class Entry(models.Model):
     objects = Ledger.as_manager()
     key = models.UUIDField(unique=True, default=uuid.uuid4)
+    scope = models.PositiveBigIntegerField(default=0, editable=False)
     actor = models.ForeignKey(User, on_delete=models.PROTECT)
     student = models.ForeignKey(
         Student, related_name="entries", on_delete=models.PROTECT, null=True
@@ -102,6 +124,12 @@ class Entry(models.Model):
     amount = models.PositiveIntegerField()
     note = ProtectedText(max_length=100)
     created = models.DateTimeField(auto_now_add=True, db_index=True)
+
+    def save(self, *args, **kwargs):
+        if self._state.adding and self.kind == "payout":
+            school = self.actor.school
+            self.scope = school.pk if school.is_demo else 0
+        super().save(*args, **kwargs)
 
     class Meta:
         constraints = [
@@ -137,8 +165,15 @@ class Entry(models.Model):
                 name="refund_links_purchase",
             ),
             models.UniqueConstraint(
-                fields=["note"],
+                fields=["scope", "note"],
                 condition=models.Q(kind="payout"),
                 name="unique_payout_reference",
             ),
         ]
+
+
+class SchoolEvent(models.Model):
+    school = models.ForeignKey(School, on_delete=models.PROTECT)
+    actor = models.ForeignKey(User, on_delete=models.PROTECT)
+    action = models.CharField(max_length=120)
+    created = models.DateTimeField(auto_now_add=True)

@@ -13,10 +13,11 @@ class SchoolAdmin(admin.ModelAdmin):
         "created",
         "invoice_requested",
         "paid",
+        "suspended",
         "through",
     ]
     search_fields = ["name"]
-    list_filter = ["invoice_requested", "paid"]
+    list_filter = ["invoice_requested", "paid", "suspended", "is_demo"]
 
     def billing_email(self, obj):
         return (

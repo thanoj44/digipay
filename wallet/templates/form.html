@@ -11,7 +11,7 @@
   <form method="post">{% csrf_token %}{{ form.as_div }}
     <button>{% if request.path == '/signup/' %}Create school{% elif request.path == '/password/' %}Update password{% else %}Sign in{% endif %} →</button>
   </form>
-  {% if temporary_preview and request.path == '/login/' and not user.is_authenticated %}
+  {% if demo_enabled and request.path == '/login/' and not user.is_authenticated %}
     {% include "demo.html" %}
   {% endif %}
 </article>

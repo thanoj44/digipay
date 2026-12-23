@@ -1,3 +1,6 @@
+import uuid
+from datetime import timedelta
+
 from django.conf import settings
 from django.contrib.auth.hashers import make_password
 from django.core.management.base import BaseCommand, CommandError
@@ -22,18 +25,27 @@ class Command(BaseCommand):
         if User.objects.filter(username__endswith="@demo.invalid").exists():
             self.stdout.write("Demo accounts already present. Existing data unchanged.")
             return
+        self.seed()
+        self.stdout.write("Demo ready. See README for logins.")
+
+    @staticmethod
+    def seed(workspace=None, pin_hash=None):
+        interactive = workspace is not None
         school = School.objects.create(
             name="Maple Grove School",
             upi="sample@invalid",
-            is_demo=settings.TEMPORARY_PREVIEW,
+            is_demo=interactive or settings.TEMPORARY_PREVIEW,
+            workspace=workspace,
+            paid=True,
+            through=timezone.localdate() + timedelta(days=365),
         )
 
         def account(role, name):
-            email = role + "@demo.invalid"
+            email = ("superadmin" if role == "operator" else role) + "@demo.invalid"
             return User.objects.create_user(
+                uuid.uuid4().hex if interactive else email,
                 email,
-                email,
-                "Maple-Pilot-42",
+                None if interactive else "Maple-Pilot-42",
                 school=school,
                 role=role,
                 first_name=name,
@@ -42,11 +54,13 @@ class Command(BaseCommand):
         admin = account("manager", "School office")
         parent = account("parent", "Parent")
         shop = account("shop", "Canteen")
+        if interactive or settings.TEMPORARY_PREVIEW:
+            account("operator", "Superadmin")
         child = Student.objects.create(
             parent=parent,
             name="Aarav Mehta",
             grade="7B",
-            pin=make_password("654321"),
+            pin=pin_hash or make_password("654321"),
             frozen=False,
         )
         deposit = Deposit.objects.create(
@@ -69,9 +83,13 @@ class Command(BaseCommand):
             student=child, amount=6500, shop=shop, actor=shop, kind="sale", note="Lunch"
         )
         Deposit.objects.create(student=child, amount=10000, reference="000000000002")
-        if settings.TEMPORARY_PREVIEW:
+        if interactive or settings.TEMPORARY_PREVIEW:
             store = User.objects.create_user(
-                "books@demo.invalid", school=school, first_name="Bookshop", role="shop"
+                uuid.uuid4().hex,
+                "books@demo.invalid",
+                school=school,
+                first_name="Bookshop",
+                role="shop",
             )
             for index, (name, grade, credit, sale, outlet, note) in enumerate(
                 [
@@ -82,7 +100,11 @@ class Command(BaseCommand):
                 start=3,
             ):
                 family = User.objects.create_user(
-                    f"family{index}@demo.invalid", school=school, role="parent"
+                    uuid.uuid4().hex,
+                    f"family{index}@demo.invalid",
+                    school=school,
+                    role="parent",
+                    first_name=name,
                 )
                 student = Student.objects.create(
                     parent=family, name=name, grade=grade, frozen=False, pin=child.pin
@@ -114,4 +136,4 @@ class Command(BaseCommand):
             Entry.objects.create(
                 actor=admin, shop=store, amount=5000, kind="payout", note="000000000006"
             )
-        self.stdout.write("Demo ready. See README for logins.")
+        return school

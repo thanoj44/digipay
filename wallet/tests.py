@@ -7,6 +7,7 @@ from django.core.management import call_command
 from django.core.management.base import CommandError
 from django.db import connections
 from django.test import (
+    Client,
     TestCase,
     TransactionTestCase,
     override_settings,
@@ -23,28 +24,160 @@ FAST = ["django.contrib.auth.hashers.MD5PasswordHasher"]
 @override_settings(PASSWORD_HASHERS=FAST)
 class DemoTests(TestCase):
     @override_settings(TEMPORARY_PREVIEW=True, PRODUCTION=True)
-    def test_read_only_preview(self):
+    def test_premium_preview(self):
         call_command("demo", preview=True)
         call_command("demo", preview=True)
         self.assertEqual(Student.objects.count(), 4)
         self.assertEqual(Entry.objects.count(), 9)
-        self.assertContains(self.client.get("/login/"), "Explore a sample school")
+        self.assertContains(self.client.get("/login/"), "Try the premium demo")
         for role in ("shop", "parent", "manager"):
             self.assertRedirects(self.client.post("/demo/", {"role": role}), "/app/")
-            self.assertContains(self.client.get("/app/"), "Read-only demo")
+            self.assertContains(self.client.get("/app/"), "Premium demo")
             self.assertEqual(self.client.post("/password/", {}).status_code, 403)
         self.client.post("/app/invoice/")
-        self.assertFalse(School.objects.get().invoice_requested)
+        self.assertTrue(School.objects.get(workspace__isnull=False).invoice_requested)
         self.client.post("/logout/")
-        response = self.client.post("/login/", {"username": "parent@demo.invalid", "password": "Maple-Pilot-42"})
+        response = self.client.post(
+            "/login/", {"username": "parent@demo.invalid", "password": "Maple-Pilot-42"}
+        )
         self.assertRedirects(response, "/app/")
         self.assertContains(self.client.get("/app/"), "₹435.00")
 
-    @override_settings(TEMPORARY_PREVIEW=False)
+    @override_settings(TEMPORARY_PREVIEW=False, PRODUCTION=True)
     def test_no_public_login_outside_preview(self):
         call_command("demo", preview=True)
         self.assertFalse(User.objects.exists())
-        self.assertEqual(self.client.post("/demo/", {"role": "manager"}).status_code, 404)
+        self.assertEqual(
+            self.client.post("/demo/", {"role": "manager"}).status_code, 404
+        )
+
+    def switch(self, role, target=None):
+        data = {"role": role}
+        if target:
+            data["target"] = target
+        page = self.client.post("/demo/", data, follow=True)
+        self.assertEqual(page.status_code, 200)
+        return page
+
+    def test_end_to_end_demo(self):
+        dashboard = self.switch("manager")
+        school = dashboard.context["school"]
+        self.assertTrue(school.paid)
+        self.client.post(
+            "/app/review/",
+            {"target": dashboard.context["deposits"][0].pk, "decision": "approved"},
+        )
+        parent = self.switch("parent")
+        self.assertContains(parent, "₹535.00")
+        student = parent.context["students"][0]
+        self.client.post(
+            "/app/deposit/",
+            {"target": student.pk, "reference": "111222333444", "amount": "20"},
+        )
+        shop = self.switch("shop")
+        self.assertEqual(shop.context["school"], school)
+        self.assertEqual(
+            self.client.post("/app/lookup/", {"card": student.card}).json()["name"],
+            "Aarav Mehta",
+        )
+        response = self.client.post(
+            "/app/charge/",
+            {
+                "card": student.card,
+                "pin": "654321",
+                "note": "Juice",
+                "amount": "25",
+                "key": uuid4(),
+            },
+            follow=True,
+        )
+        self.assertContains(response, "Payment successful")
+        receipt = response.context["latest"]
+        self.assertEqual(student.balance(), 51000)
+        self.switch("manager")
+        self.client.post(
+            "/app/refund/",
+            {"target": receipt.pk, "reason": "Duplicate item", "confirm": "on"},
+        )
+        self.assertEqual(student.balance(), 53500)
+        self.client.post(
+            "/app/settle/",
+            {"target": receipt.shop_id, "reference": "445566778899", "amount": "20"},
+        )
+        self.assertEqual(receipt.shop.balance(), 12000)
+        self.client.post(
+            "/app/enroll/", {"email": "new@example.org", "name": "Alex", "grade": "5"}
+        )
+        self.client.post(
+            "/app/outlet/", {"email": "newshop@example.org", "name": "Cafe"}
+        )
+        family = school.user_set.get(email="new@example.org")
+        self.assertContains(self.switch("parent", family.pk), "Alex")
+        self.assertContains(
+            self.switch("shop", school.user_set.get(email="newshop@example.org").pk),
+            "Cafe",
+        )
+
+    def test_school_operator_isolation(self):
+        page = self.switch("operator")
+        school = page.context["school"]
+        self.assertFalse(page.wsgi_request.user.is_staff)
+        self.assertEqual(self.client.get("/admin/").status_code, 302)
+        another = Client()
+        other = another.post("/demo/", {"role": "operator"}, follow=True).context[
+            "school"
+        ]
+        self.assertNotEqual(school.workspace, other.workspace)
+        self.assertEqual(
+            self.client.post(
+                "/schools/", {"action": "pause", "target": other.pk}
+            ).status_code,
+            404,
+        )
+        self.assertEqual(
+            self.client.post(
+                "/demo/",
+                {
+                    "role": "shop",
+                    "target": other.user_set.filter(role="shop").first().pk,
+                },
+            ).status_code,
+            404,
+        )
+        self.client.post(
+            "/schools/",
+            {"action": "create", "school": "West High", "email": "west@example.org"},
+        )
+        west = School.objects.get(name="West High")
+        self.client.post("/schools/", {"action": "premium", "target": west.pk})
+        self.client.post("/schools/", {"action": "pause", "target": west.pk})
+        west.refresh_from_db()
+        self.assertTrue(west.paid and west.suspended)
+        self.switch("manager", west.user_set.get().pk)
+        self.assertEqual(self.client.get("/schools/").status_code, 403)
+        self.client.post("/app/bank/", {"upi": "west@invalid"})
+        west.refresh_from_db()
+        self.assertFalse(west.upi)
+        self.switch("operator")
+        self.client.post("/schools/", {"action": "resume", "target": west.pk})
+        west.refresh_from_db()
+        self.assertFalse(west.suspended)
+
+    def test_real_superadmin(self):
+        self.switch("manager")
+        root = User.objects.create_superuser("root", password="root-test")
+        self.client.force_login(root)
+        self.assertNotContains(self.client.get("/schools/"), "Maple Grove")
+        self.client.post(
+            "/schools/",
+            {
+                "action": "create",
+                "school": "Oak",
+                "email": "admin@oak.example",
+                "password": "New-Account-52",
+            },
+        )
+        self.assertTrue(School.objects.filter(name="Oak", is_demo=False).exists())
 
 
 class Fixture:
@@ -264,7 +397,8 @@ class WalletTests(Fixture, TestCase):
         self.child.refresh_from_db()
         self.assertTrue(self.child.frozen)
         self.post(self.parent, "freeze", target=self.child.pk)
-        self.assertEqual(self.post(self.shop, "charge", **self.sale).status_code, 404)
+        self.assertEqual(self.post(self.shop, "charge", **self.sale).status_code, 302)
+        self.assertFalse(Entry.objects.filter(kind="sale").exists())
 
     def test_expiry_and_invalid_values(self):
         self.post(self.manager, "review", **self.review)

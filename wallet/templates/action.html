@@ -1,8 +1,13 @@
 <form action="/app/{{ action }}/" method="post">{% csrf_token %}
-  {% if school.is_demo %}<fieldset disabled>{% endif %}
   {% if target %}<input type="hidden" name="target" value="{{ target }}">{% endif %}
-  {% for field in fields.visible_fields %}<label>{{ field.label }}{{ field.as_widget }}</label>{% endfor %}
+  {% for field in fields.visible_fields %}
+    <label>{{ field.label }}{{ field.as_widget }}</label>
+    {% if field.name == 'card' %}
+      <div class="check-card"><button type="button" class="light" data-lookup hidden>Check card</button><output aria-live="polite"></output></div>
+    {% elif field.name == 'reference' and school.workspace %}
+      <button type="button" class="light" data-reference hidden>Generate sample reference</button>
+    {% endif %}
+  {% endfor %}
   {% if fields.key %}{{ fields.key }}{% endif %}
   <button>{{ text }}</button>
-  {% if school.is_demo %}</fieldset>{% endif %}
 </form>

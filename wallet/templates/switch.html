@@ -1,0 +1,4 @@
+<form method="post" action="/demo/">{% csrf_token %}
+  <input type="hidden" name="target" value="{{ member.pk }}">
+  <button class="light" name="role" value="{{ member.role }}">{{ label }} →</button>
+</form>

@@ -1,0 +1,6 @@
+<form action="/app/{{ action }}/" method="post">{% csrf_token %}
+  {% if target %}<input type="hidden" name="target" value="{{ target }}">{% endif %}
+  {% for field in fields.visible_fields %}<label>{{ field.label }}{{ field.as_widget }}</label>{% endfor %}
+  {% if fields.key %}{{ fields.key }}{% endif %}
+  <button>{{ text }}</button>
+</form>

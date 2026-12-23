@@ -1,0 +1,25 @@
+{% load static %}<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>DigiPay · School wallets</title>
+  <link rel="stylesheet" href="{% static 'site.css' %}">
+</head>
+<body>
+<header><div class="wrap bar">
+  <a href="/" class="brand"><span></span>DigiPay</a>
+  {% if user.is_authenticated %}
+    <nav><a href="/app/">Dashboard</a><a href="/password/">Password</a></nav>
+    <form method="post" action="/logout/">{% csrf_token %}<button class="light">Sign out</button></form>
+  {% else %}
+    <nav><a href="/#how">How it works</a><a href="/#pricing">Pricing</a></nav>
+    <div class="row"><a href="/login/">Sign in</a><a class="btn" href="/signup/">Start free trial</a></div>
+  {% endif %}
+</div></header>
+<main class="wrap">
+<small class="sandbox">Pilot sandbox · Use fictional details only. Never send real money or enter a bank PIN.</small>
+{% for message in messages %}<p role="alert" class="notice {{ message.tags }}">{{ message }}</p>{% endfor %}
+{% block content %}{% endblock %}
+</main>
+</body></html>

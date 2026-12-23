@@ -1,0 +1,7 @@
+*
+!requirements.txt
+!encryption.txt
+!manage.py
+!campus/
+!wallet/
+**/__pycache__

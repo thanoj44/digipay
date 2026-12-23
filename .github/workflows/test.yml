@@ -1,0 +1,15 @@
+name: PostgreSQL tests
+on: [push, pull_request]
+permissions:
+  contents: read
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - run: make test PYTHON=python3
+      - run: make check
+      - run: curl --fail http://127.0.0.1:8098/health/
+      - if: always()
+        run: docker compose down -v

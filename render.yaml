@@ -1,0 +1,38 @@
+services:
+  - type: web
+    name: digipay-school
+    runtime: docker
+    branch: render-pilot
+    region: singapore
+    plan: free
+    healthCheckPath: /health/
+    autoDeployTrigger: 'off'
+    envVars:
+      - key: MODE
+        value: production
+      - key: SIGNING_SEED
+        generateValue: true
+      - key: FIELD_SEED
+        generateValue: true
+      - key: PGHOST
+        fromDatabase:
+          name: digipay-school-db
+          property: host
+      - key: PGDATABASE
+        fromDatabase:
+          name: digipay-school-db
+          property: database
+      - key: PGUSER
+        fromDatabase:
+          name: digipay-school-db
+          property: user
+      - key: PGPASSWORD
+        fromDatabase:
+          name: digipay-school-db
+          property: password
+databases:
+  - name: digipay-school-db
+    region: singapore
+    plan: free
+    postgresMajorVersion: "17"
+    ipAllowList: []

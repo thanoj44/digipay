@@ -1,0 +1,9 @@
+{% extends "base.html" %}
+{% block title %}Access restricted{% endblock %}
+{% block content %}
+<article class="error-page"><div class="kicker">403 · Access restricted</div>
+  <h1>We couldn’t complete that request.</h1>
+  <p>Your session may have changed, or your role doesn’t have permission. Return to your dashboard to check your account.</p>
+  <a class="btn" href="/app/">Return to dashboard</a>
+</article>
+{% endblock %}

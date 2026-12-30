@@ -32,6 +32,10 @@ def health(request):
     return HttpResponse("ok")
 
 
+def csrf_failure(request, reason=""):
+    return render(request, "403.html", status=403)
+
+
 class Login(AuthenticationForm):
     username = forms.EmailField(label="Email address")
 
@@ -631,7 +635,17 @@ def submit(request, action):
             else {}
         ),
     )
+    inline = request.headers.get("Accept") == "application/json"
+
+    def failure(message, field=None):
+        if inline:
+            return JsonResponse({"errors": {field or "__all__": [message]}}, status=422)
+        messages.error(request, message)
+        return redirect("/app/")
+
     if not form.is_valid():
+        if inline:
+            return JsonResponse({"errors": dict(form.errors)}, status=422)
         for field, errors in form.errors.items():
             messages.error(request, f"{field.capitalize()}: {errors[0]}")
     else:
@@ -640,23 +654,33 @@ def submit(request, action):
         except Http404:
             if action != "charge":
                 raise
-            messages.error(
-                request, "Card not found at your school. Scan the latest QR code."
+            return failure(
+                "Card not found at your school. Scan the latest QR code.", "card"
             )
         except IntegrityError:
-            messages.error(
-                request,
-                "Duplicate email, checkout or payment reference. No changes made.",
+            if action in ("enroll", "outlet"):
+                return failure(
+                    "This email is already in use. Choose another address.", "email"
+                )
+            if action in ("deposit", "settle"):
+                return failure(
+                    "This reference has already been used. Check your records.",
+                    "reference",
+                )
+            return failure(
+                "This action could not be saved. Check your transaction history before retrying."
             )
         except ValidationError as error:
-            messages.error(request, error.messages[0])
+            return failure(error.messages[0])
         else:
             if result:
                 messages.success(request, result)
             else:
-                messages.error(
-                    request, "Wrong PIN. Five failed attempts freeze the card."
+                return failure(
+                    "Incorrect school PIN. Five failed attempts freeze the card.", "pin"
                 )
+            if inline:
+                return JsonResponse({"saved": True})
     return redirect("/app/")
 
 

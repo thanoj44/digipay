@@ -3,23 +3,40 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>DigiPay · School wallets</title>
+  <title>{% block title %}Cashless school payments{% endblock %} · DigiPay</title>
+  <meta name="theme-color" content="#122549">
+  <link rel="icon" href="{% static 'mark.svg' %}">
   <link rel="stylesheet" href="{% static 'site.css' %}">
+  <link rel="stylesheet" href="{% static 'interface.css' %}">
+  <script src="{% static 'interface.js' %}" defer></script>
 </head>
-<body>
+<body class="{% block bodyclass %}public{% endblock %}">
+<a href="#main" class="skip">Skip to content</a>
+{% block navigation %}
 <header><div class="wrap bar">
   <a href="/" class="brand"><span></span>DigiPay</a>
   {% if user.is_authenticated %}
     <nav><a href="/app/">Dashboard</a>{% if user.is_superuser %}<a href="/admin/">Staff tools</a>{% endif %}{% if not user.school.is_demo %}<a href="/password/">Password</a>{% endif %}</nav>
     <form method="post" action="/logout/">{% csrf_token %}<button class="light">Sign out</button></form>
   {% else %}
-    <nav><a href="/#how">How it works</a><a href="/#pricing">Pricing</a></nav>
+    <nav><a href="/#how">How it works</a>{% if demo_enabled %}<a href="/#demo">Live demo</a>{% endif %}<a href="/#pricing">Pricing</a></nav>
     <div class="row"><a href="/login/">Sign in</a><a class="btn" href="/signup/">Start free trial</a></div>
   {% endif %}
 </div></header>
-<main class="wrap">
-<small class="sandbox">{% if temporary_preview %}<strong>Temporary preview · Accounts and activity may reset after inactivity or a restart.</strong><br>{% else %}Pilot sandbox · {% endif %}Use fictional details only. Never send real money or enter a bank PIN.</small>
+{% endblock %}
+<main class="wrap" id="main">
+<small class="sandbox"><strong>{% if temporary_preview %}Temporary preview · Data may reset after inactivity or a restart.{% else %}Pilot sandbox{% endif %}</strong> Use fictional data only. Never send money or enter a bank PIN.</small>
 {% for message in messages %}<p role="alert" class="notice {{ message.tags }}">{{ message }}</p>{% endfor %}
 {% block content %}{% endblock %}
 </main>
+<dialog id="confirm" aria-labelledby="confirm-title">
+  <form method="dialog">
+    <div class="kicker">Review details</div>
+    <h2 id="confirm-title"></h2>
+    <p></p>
+    <div class="tools"><button class="light" value="cancel" autofocus>Cancel</button><button value="yes">Confirm</button></div>
+  </form>
+</dialog>
+{% block footer %}<footer class="wrap bar"><a class="brand" href="/"><span></span>DigiPay</a><small>School wallet pilot · India · INR</small>
+<a href="/#how">How it works</a><a href="/#pricing">Pricing</a></footer>{% endblock %}
 </body></html>

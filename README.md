@@ -24,6 +24,8 @@ Or create a school at `/signup/`, configure an example UPI ID, enrol a child and
 
 ## Daily tasks
 
+Use the dashboard sidebar to jump between sections. On smaller screens, **Menu** contains the same links and demo role buttons. Review the amount and recipient before confirming a transaction. Incorrect PINs clear the PIN field and leave the purchase details in place. From transaction history you can print an individual receipt or export the filtered list.
+
 On the public Render preview or local development instance, use **School admin**, **Parent**, **Shopkeeper** or **Superadmin** on the home or login page. Each visitor gets an editable premium sandbox. Switch roles without logging out. Signing out starts a new sandbox; old test data may remain on disk until the instance resets. Use only fictional details. No demo role grants Django staff rights. One-click access is disabled on the durable production service.
 
 ### Try the whole workflow
@@ -49,6 +51,8 @@ Before upgrading the Django pilot, stop writes, take a protected backup, run `py
 The `cryptography` AES-SIV implementation protects school UPI IDs, deposit references and ledger notes (including payout references) at rest. Values are authenticated with table and column context. Encryption is deterministic to preserve exact lookups and duplicate prevention; equal values in a column remain distinguishable as repeats. Passwords and PINs remain hashed. This is field-level protection: account identities, card identifiers, amounts, timestamps and relationships remain visible in the database. Authorised application views can decrypt fields. Use TLS, encrypted storage and restricted database access as well.
 
 ## Operating the pilot
+
+To run the browser checks on a local Docker instance with Chrome and `uv` installed, run `uv run --no-project --with playwright==1.66.1 python checks/browser.py`. The script exercises the four roles at 390, 768 and 1440 pixels using fresh fictional workspaces. It only targets `127.0.0.1:8098`. These checks also run in GitHub Actions.
 
 The Render Blueprint on `render-pilot` runs a free Docker preview in Singapore. `TEMPORARY_PREVIEW=1` uses ephemeral SQLite with one sync worker. Accounts and records can disappear after inactivity, restarts or redeployment. Use fictional records only. For durable storage see [the PostgreSQL guide](RENDER.md). Render generates `SIGNING_SEED` and `FIELD_SEED` instead of using local secrets. Preserve both seeds with secure backups; restoring encrypted records requires the same `FIELD_SEED`. Render supplies `RENDER_EXTERNAL_HOSTNAME` and `PORT`. Startup applies migrations and checks the encryption key. Deploy code changes manually from Render.
 

@@ -1,0 +1,37 @@
+{% extends 'base.html' %}
+{% block bodyclass %}workspace{% endblock %}
+{% block navigation %}
+<aside class="rail">
+  <div class="rail-head">
+    <a href="/" class="brand"><span></span>DigiPay</a>
+    <button class="light menu-toggle" type="button" aria-expanded="false" aria-controls="menu">Menu</button>
+  </div>
+  <div id="menu">
+    <div class="profile">
+      <b aria-hidden="true">{{ user.get_role_display|default:"Superadmin"|slice:":1" }}</b>
+      <div><strong>{{ user.get_role_display|default:"Superadmin" }}</strong>
+      <small>{% if user.role == 'operator' or user.is_superuser %}School management{% else %}{{ school }}{% endif %}</small></div>
+    </div>
+    <nav class="sections" aria-label="Workspace">
+      <a href="#main"><svg viewBox="0 0 24 24"><path d="M3 3h7v7H3zM14 3h7v7h-7zM3 14h7v7H3zM14 14h7v7h-7z"/></svg>{% if user.role == 'shop' %}Checkout{% elif user.role == 'parent' %}Family wallet{% else %}Overview{% endif %}</a>
+      {% if user.role == 'manager' %}
+        <a href="#approvals"><svg viewBox="0 0 24 24"><path d="M4 13l5 5L21 5"/></svg>Top-ups{% if deposits %}<b>{{ deposits|length }}</b>{% endif %}</a>
+        <a href="#students"><svg viewBox="0 0 24 24"><circle cx="10" cy="7" r="4"/><path d="M3 21v-2a7 6 0 0 1 14 0v2M17 4q6 3 0 7m1 3q4 2 3 7"/></svg>Students</a>
+        <a href="#shops"><svg viewBox="0 0 24 24"><path d="M4 11v10h16V11M2 10l3-7h14l3 7q-3 4-6 0-4 4-8 0-3 4-6 0M9 21v-6h6v6"/></svg>Shops</a>
+      {% elif user.role == 'parent' %}
+        <a href="#requests"><svg viewBox="0 0 24 24"><path d="M3 6h18v14H3zM3 12h18M7 16h3"/></svg>Top-up requests</a>
+      {% elif user.role == 'operator' or user.is_superuser %}
+        <a href="#directory"><svg viewBox="0 0 24 24"><path d="M2 9l10-6 10 6H2zm3 3v6m7-6v6m7-6v6M2 21h20"/></svg>Schools</a>
+      {% endif %}
+      <a href="#activity"><svg viewBox="0 0 24 24"><path d="M3 5v5h5M3 10a9 9 0 1 1 2 8M12 7v6l4 2"/></svg>{% if user.role == 'operator' or user.is_superuser %}Change log{% else %}Transactions{% endif %}</a>
+    </nav>
+    {% if school.workspace %}{% include 'demo.html' %}{% endif %}
+    <div class="account">
+      {% if user.is_superuser %}<a href="/admin/">Staff tools</a>{% endif %}
+      {% if not user.school.is_demo %}<a href="/password/">Change password</a>{% endif %}
+      <form method="post" action="/logout/">{% csrf_token %}<button class="light">Sign out</button></form>
+    </div>
+  </div>
+</aside>
+{% endblock %}
+{% block footer %}{% endblock %}

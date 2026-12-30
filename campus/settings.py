@@ -67,6 +67,7 @@ if PRODUCTION:
     SECURE_HSTS_SECONDS = 86400
 
 AUTH_USER_MODEL = "wallet.User"
+CSRF_FAILURE_VIEW = "wallet.views.csrf_failure"
 LOGIN_URL = "/login/"
 LOGIN_REDIRECT_URL = "/app/"
 LOGOUT_REDIRECT_URL = "/"

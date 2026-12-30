@@ -1,4 +1,4 @@
-<form action="/app/{{ action }}/" method="post">{% csrf_token %}
+<form action="/app/{{ action }}/" method="post" data-wallet="{{ action }}" data-recipient="{{ recipient }}">{% csrf_token %}
   {% if target %}<input type="hidden" name="target" value="{{ target }}">{% endif %}
   {% for field in fields.visible_fields %}
     <label>{{ field.label }}{{ field.as_widget }}</label>
@@ -9,5 +9,6 @@
     {% endif %}
   {% endfor %}
   {% if fields.key %}{{ fields.key }}{% endif %}
+  <div class="form-errors" role="alert" hidden></div>
   <button>{{ text }}</button>
 </form>

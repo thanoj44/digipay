@@ -215,6 +215,43 @@ class Fixture:
 
 @override_settings(PASSWORD_HASHERS=FAST)
 class WalletTests(Fixture, TestCase):
+    def test_inline_checkout_errors_and_receipt(self):
+        self.post(self.manager, "review", **self.review)
+        self.client.force_login(self.shop)
+        invalid = self.client.post(
+            "/app/charge/", dict(self.sale, pin="123"), HTTP_ACCEPT="application/json"
+        )
+        self.assertEqual(invalid.status_code, 422)
+        self.assertIn("pin", invalid.json()["errors"])
+        denied = self.client.post(
+            "/app/charge/",
+            dict(self.sale, pin="123457"),
+            HTTP_ACCEPT="application/json",
+        )
+        self.assertEqual(denied.status_code, 422)
+        self.assertNotContains(denied, "123457", status_code=422)
+        self.assertEqual(self.shop.balance(), 0)
+        saved = self.client.post(
+            "/app/charge/", self.sale, HTTP_ACCEPT="application/json"
+        )
+        self.assertTrue(saved.json()["saved"])
+        self.assertContains(self.client.get("/app/"), "Payment successful")
+        self.assertEqual(self.shop.balance(), 6050)
+
+    def test_error_pages(self):
+        self.assertContains(
+            self.client.get("/missing-page/"), "Page unavailable", status_code=404
+        )
+        self.client.force_login(self.parent)
+        self.assertContains(
+            self.client.get("/schools/"), "Access restricted", status_code=403
+        )
+        self.assertContains(
+            Client(enforce_csrf_checks=True).post("/signup/"),
+            "Access restricted",
+            status_code=403,
+        )
+
     def test_encryption_and_duplicates(self):
         self.post(self.manager, "review", **self.review)
         self.post(

@@ -1,10 +1,10 @@
-<section class="demo">
+<section class="demo" id="demo">
   {% if user.school.workspace %}
-    <strong>Premium demo</strong> · {{ user.get_role_display }}
-    <small>Your changes follow you as you switch roles. Signing out starts a fresh demo.</small>
+    <strong>Premium demo</strong>
+    <small>Switch roles to continue. Signing out resets your demo.</small>
   {% else %}
     <strong>Try the premium demo</strong>
-    <small>Choose a starting role. Explore every workflow in your own sample school.</small>
+    <small>Choose a role to explore a private sample school. No sign-up needed.</small>
   {% endif %}
   <form method="post" action="/demo/" class="tools">{% csrf_token %}
     <button name="role" value="manager" {% if user.role == 'manager' %}aria-current="page"{% endif %}>School admin</button>

@@ -5,9 +5,8 @@
     <div class="tag"><i></i> Payments for Indian schools</div>
     <h1>School days,<br>without <em>cash.</em></h1>
     <p>One school card for lunch, stationery and more. Parents set the limits. Students pay with a scan and a PIN, no phone needed.</p>
-    <div class="row"><a class="btn big" href="/signup/">Start a free trial <b>→</b></a><a href="#how">See how it works ↓</a></div>
+    <div class="row">{% if user.is_authenticated %}<a class="btn big" href="/app/">Open dashboard →</a>{% else %}<a class="btn big" href="/signup/">Start a free trial <b>→</b></a>{% endif %}{% if demo_enabled and not user.is_authenticated %}<a href="#demo">Try the demo ↓</a>{% else %}<a href="#how">How it works ↓</a>{% endif %}</div>
     <small>14 days free &nbsp; · &nbsp; No credit card required</small>
-    {% if demo_enabled and not user.is_authenticated %}{% include "demo.html" %}{% endif %}
   </div>
   <div class="scene" aria-label="Example student card and lunch receipt">
     <svg class="orbit" viewBox="0 0 500 460" aria-hidden="true">
@@ -34,8 +33,9 @@
     <div class="receipt"><span>✓</span><div><strong>Lunch paid</strong><small>School canteen</small></div><strong>₹65</strong></div>
   </div>
 </section>
+{% if demo_enabled and not user.is_authenticated %}{% include "demo.html" %}{% endif %}
 <section id="how">
-  <label class="kicker">How it works</label>
+  <div class="kicker">How it works</div>
   <h2>One wallet, three simple steps.</h2>
   <div class="grid">
     <article><b class="step">01</b><h3>Set up your school</h3><p>Add student and shop accounts, then enter the school’s UPI ID.</p></article>
@@ -46,6 +46,6 @@
 <section id="pricing" class="bar">
   <div><div class="kicker">Pilot pricing</div><h2>₹1,499 <small>/ school per month</small></h2>
   <p>14 days free, then invoiced monthly. No automatic charges.</p></div>
-  <a class="btn big" href="/signup/">Start a free trial →</a>
+  {% if user.is_authenticated %}<a class="btn big" href="/app/">Open dashboard →</a>{% else %}<a class="btn big" href="/signup/">Start a free trial →</a>{% endif %}
 </section>
 {% endblock %}

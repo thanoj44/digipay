@@ -1,15 +1,15 @@
-{% extends 'base.html' %}
+{% extends 'workspace.html' %}
 {% load display static %}
+{% block title %}{{ user.get_role_display }} · {{ school }}{% endblock %}
 {% block content %}
 <script src="{% static 'wallet.js' %}" defer></script>
-{% if school.is_demo %}{% include "demo.html" %}{% endif %}
-<div class="bar title"><div><div class="kicker">{{ user.get_role_display }} · {{ school }}</div>
-<h2>{% if user.role == 'manager' %}School overview{% elif user.role == 'parent' %}Family wallet{% else %}{{ user.first_name }}{% endif %}</h2></div>
-<a class="btn light" href="#activity">View activity ↓</a></div>
+<div class="bar title"><div><div class="kicker">{{ school }} · {{ user.get_role_display }}</div>
+<h1>{% if user.role == 'manager' %}School overview{% elif user.role == 'parent' %}Family wallet{% else %}{{ user.first_name }}{% endif %}</h1></div>
+<span class="date">{% now 'l, j M Y' %} · IST</span></div>
 {% if expired %}<p class="notice error">Plan expired. New charges and funding requests are paused. Contact the school office.</p>{% endif %}
 {% if school.suspended %}<p class="notice error">Operations suspended. The superadmin can resume this school from School management.</p>{% endif %}
 {% if user.role == 'manager' %}
-<div class="bar"><p>{% if school.paid %}Premium{% else %}Free trial{% endif %} through {{ school.through }} · School #{{ school.id }} · ₹1,499/month by invoice</p>
+<div class="bar plan"><div><strong>{% if school.paid %}Premium{% else %}Free trial{% endif %}</strong> · Through {{ school.through }} · ₹1,499/month</div>
 {% if school.invoice_requested %}<strong>Invoice requested</strong>{% else %}
 <form method="post" action="/app/invoice/">{% csrf_token %}<button>Request invoice</button></form>{% endif %}</div>
 <div class="grid metrics">
@@ -17,7 +17,8 @@
   <article>In wallets<h2>{{ balance|rupees }}</h2></article>
   <article>Purchases after refunds<h2>{{ volume|rupees }}</h2></article>
 </div>
-<div class="grid">
+{% if not count or not shops or not school.upi %}<p class="notice setup"><strong>Finish setting up your school</strong><br>{% if not count %}Enrol a student. {% endif %}{% if not shops %}Add a shop. {% endif %}{% if not school.upi %}Set a school UPI ID for top-ups.{% endif %}</p>{% endif %}
+<div class="grid actions">
   <article><details><summary>＋ Enrol student</summary><p>{% if school.workspace %}Use a fictional parent email. Then open the parent account in the directory to activate the card.{% else %}Use a unique parent email and a temporary password of at least 10 characters.{% endif %}</p>
     {% include "action.html" with action="enroll" fields=enroll text="Create family account" %}</details></article>
   <article><details><summary>＋ Add shop</summary><p>{% if school.workspace %}Use a fictional shop email. Open the account under Shop balances.{% else %}Use a temporary password of at least 10 characters.{% endif %}</p>
@@ -25,33 +26,34 @@
   <article><details><summary>School UPI · {{ school.upi|default:"Set up" }}</summary><p>Use a sample address like school@invalid.</p>
     {% include "action.html" with action="bank" fields=bank text="Save UPI ID" %}</details></article>
 </div>
-<article><h3>Verify top-ups</h3>
+<article id="approvals"><div class="bar"><h3>Verify top-ups</h3><span class="status pending">{{ deposits|length }} pending</span></div>
 {% for d in deposits %}
-  <div class="bar line"><div><strong>{{ d.student.name }} · {{ d.amount|rupees }}</strong><br>{{ d.reference }} · {{ d.created }}</div>
+  <div class="bar line"><div><strong>{{ d.student.name }} · {{ d.amount|rupees }}</strong><small>Reference {{ d.reference }} · {{ d.created }}</small></div>
   <form method="post" action="/app/review/">{% csrf_token %}<input type="hidden" name="target" value="{{ d.pk }}">
-    <button name="decision" value="approved">{% if not school.workspace %}Verified in bank · {% endif %}Approve</button>
-    <button class="light" name="decision" value="declined">Decline</button>
+    <button name="decision" value="approved" data-confirm="Credit {{ d.amount|rupees }} to {{ d.student.name }}? Verify reference {{ d.reference }} first.">Approve</button>
+    <button class="light" name="decision" value="declined" data-confirm="Decline the {{ d.amount|rupees }} top-up for {{ d.student.name }}? The reference cannot be reused.">Decline</button>
   </form></div>
 {% empty %}<p>No pending transfers.</p>{% endfor %}</article>
 <div class="grid two">
   <article id="students"><h3>Student directory</h3>
-    <form action="#students"><input type="search" name="q" aria-label="Find students" placeholder="Student name or parent email" value="{{ term }}"><button class="light">Search</button></form>
-    {% for s in students %}<div class="line">{{ s.name }} · {{ s.grade }} · {{ s.available|rupees }}<small>{{ s.parent.email }} · {% if s.frozen %}Card frozen{% else %}Active{% endif %}</small>
-    {% if school.workspace %}{% include "switch.html" with member=s.parent label="Open parent" %}{% endif %}</div>{% empty %}<p>No matching students.</p>{% endfor %}
+    <form action="#students" class="search"><input type="search" name="q" aria-label="Find students" placeholder="Student or parent email" value="{{ term }}"><button class="light">Search</button></form>
+    {% for s in students %}<div class="line"><div class="bar"><strong>{{ s.name }} · {{ s.grade }}</strong><strong>{{ s.available|rupees }}</strong></div><small>{{ s.parent.email }}</small>
+    <div class="bar"><span class="status {% if s.frozen %}off{% endif %}">{% if s.frozen %}Card frozen{% else %}Active{% endif %}</span>
+    {% if school.workspace %}{% include "switch.html" with member=s.parent label="Open parent" %}{% endif %}</div></div>{% empty %}<p>No matching students.</p>{% endfor %}
     <div class="bar">
       {% if students.has_previous %}<a href="?q={{ term|urlencode }}&page={{ students.previous_page_number }}#students">← Previous</a>{% endif %}
       {% if students.has_next %}<a href="?q={{ term|urlencode }}&page={{ students.next_page_number }}#students">Next →</a>{% endif %}
     </div>
   </article>
-  <article><h3>Shop balances</h3>{% for s in shops %}<details class="line"><summary>{{ s.first_name }} · {{ s.available|rupees }}</summary>
+  <article id="shops"><h3>Shop balances</h3><small>Select a shop to record a settlement.</small>{% for s in shops %}<details class="line"><summary>{{ s.first_name }} · {{ s.available|rupees }}</summary>
   <small>{{ s.email }}</small>
   {% if school.workspace %}{% include "switch.html" with member=s label="Open shop" %}{% endif %}
   <p>Record a simulated shop payout using a fictional reference.</p>
-  {% include "action.html" with action="settle" fields=settle target=s.pk text="Record payout" %}</details>{% empty %}<p>Add a shop to start accepting payments.</p>{% endfor %}</article>
+  {% include "action.html" with action="settle" fields=settle target=s.pk text="Record payout" recipient=s.first_name %}</details>{% empty %}<p>Add a shop to start accepting payments.</p>{% endfor %}</article>
 </div>
 {% elif user.role == 'parent' %}
 {% for s in students %}
-<div class="grid two">
+<div class="grid two family">
   <article class="print"><div class="bar"><div><div class="kicker">{{ school }}</div><h3>{{ s.name }} · {{ s.grade }}</h3></div>
   <span class="status {% if s.frozen %}off{% endif %}">{% if s.frozen %}Frozen{% else %}Active{% endif %}</span></div>
   {% with code=s.card|qr %}
@@ -60,7 +62,7 @@
   <a class="btn light" href="{{ code }}" download="school-card.svg">Save QR</a>
   <button type="button" class="light" data-print hidden>Print card</button></div>
   {% endwith %}</article>
-  <article>Available balance<h2>{{ s.available|rupees }}</h2>
+  <article><div class="kicker">Available balance</div><h2>{{ s.available|rupees }}</h2>
     {% if s.frozen %}<p class="notice error">Purchases paused. Set a PIN and limit to activate.</p>
     {% elif s.available < 10000 %}<p class="notice error">Balance below ₹100. <a href="#fund-{{ s.pk }}" data-open>Request a top-up →</a></p>{% endif %}
     <div class="bar"><strong>Spent today</strong><span>{{ s.spent|rupees }} of {{ s.limit|rupees }}</span></div>
@@ -71,16 +73,16 @@
     <details class="line" id="fund-{{ s.pk }}"><summary>Request top-up</summary>
       {% if school.upi %}<p>School UPI ID: <strong>{{ school.upi }}</strong>. Enter the transfer details for verification.</p>
       <button hidden type="button" class="light" data-copy="{{ school.upi }}">Copy UPI ID</button>
-      {% include "action.html" with action="deposit" fields=deposit target=s.pk text="Submit reference" %}
+      {% include "action.html" with action="deposit" fields=deposit target=s.pk text="Submit reference" recipient=s.name %}
       {% else %}<p>Ask your school to configure UPI first.</p>{% endif %}</details>
     <details class="line"><summary>Lost card?</summary><p>This immediately invalidates the old QR.</p>
       {% include "action.html" with action="freeze" target=s.pk text="Freeze and replace QR" %}</details>
   </article>
 </div>
 {% endfor %}
-<article><h3>Top-up requests</h3>{% for d in deposits %}<div class="bar line"><div>{{ d.amount|rupees }}<small>{{ d.created }} · •••• {{ d.reference|slice:"-4:" }}</small></div><strong>{{ d.status|title }}</strong></div>{% empty %}<p>No requests yet.</p>{% endfor %}</article>
+<article id="requests"><h3>Top-up requests</h3>{% for d in deposits %}<div class="bar line"><div>{{ d.amount|rupees }}<small>{{ d.created }} · •••• {{ d.reference|slice:"-4:" }}</small></div><span class="status {{ d.status }}">{{ d.status|title }}</span></div>{% empty %}<p>No requests yet.</p>{% endfor %}</article>
 {% else %}
-<div class="grid two">
+<div class="grid two pos">
   <article class="checkout"><h3>New purchase</h3>
     {% if school.workspace %}
       <label>Choose a demo card<select data-cards><option value="">Choose a student…</option>
@@ -91,14 +93,14 @@
   <div><article class="summary">Awaiting settlement<h2>{{ user.balance|rupees }}</h2><p>Gross sales today · {{ volume|rupees }}</p>
   <a href="?kind=sale&today=1#activity">Today’s purchases →</a></article>
   {% if latest %}<article class="receipt-print"><div class="kicker">Latest receipt · #{{ latest.pk }}</div>
-  <h3>{{ latest.note }} · {{ latest.amount|rupees }}</h3><p>{{ latest.student.name }} · {{ latest.shop.first_name }}<br>{{ latest.created }}</p>
+  <h3>{{ latest.note }} · {{ latest.amount|rupees }}</h3><p>{{ latest.student.name }} · {{ latest.shop.first_name }}<br>{{ latest.created }} · IST</p>
   {% if latest.reversal %}<strong>Refunded</strong>{% endif %}
   <div class="tools"><button class="light" data-print hidden>Print receipt</button></div></article>{% endif %}
   <p>To reverse a charge, give the school office the receipt number.</p></div>
 </div>
 {% endif %}
 <article id="activity"><div class="bar"><h3>Transaction history</h3>
-<a href="/app/export/{% querystring activity=None page=None q=None %}" class="btn light">Export results ↓</a></div>
+<a href="/app/export/{% querystring activity=None page=None q=None %}" class="btn light">Export CSV ↓</a></div>
 <form class="filters" action="#activity">
   <label>Type<select name="kind"><option value="">All transactions</option>
   <option value="sale" {% if request.GET.kind == 'sale' %}selected{% endif %}>Purchases</option>
@@ -111,15 +113,22 @@
   <button>Filter</button><a href="/app/#activity">Clear</a>
 </form>
 {% for e in entries %}
-<div class="bar line"><div><strong>{{ e.get_kind_display }} · {% if e.kind == 'credit' or e.kind == 'payout' %}•••• {{ e.note|slice:"-4:" }}{% else %}{{ e.note }}{% endif %}</strong>
-<small>#{{ e.id }} · {{ e.created }} {{ e.student.name }} {{ e.shop.first_name }}
-{% if e.original_id %} · For #{{ e.original_id }}{% endif %}{% if e.reversal %} · Refunded #{{ e.reversal.id }}{% endif %}</small></div><strong>{{ e.amount|rupees }}</strong></div>
+<article class="transaction {{ e.kind }} line">
+<div class="ledger-row">
+  <b class="symbol" aria-hidden="true">{% if e.kind == 'refund' %}↶{% elif e.kind == 'credit' %}+{% elif e.kind == 'sale' %}↗{% else %}⇄{% endif %}</b>
+  <div><strong>{{ e.get_kind_display }} · {% if e.kind == 'credit' or e.kind == 'payout' %}•••• {{ e.note|slice:"-4:" }}{% else %}{{ e.note }}{% endif %}</strong>
+  <small>#{{ e.id }} · {{ e.created|date:"j M Y, g:i a" }} IST{% if e.student %} · {{ e.student.name }}{% endif %}{% if e.shop %} · {{ e.shop.first_name }}{% endif %}
+  {% if e.original_id %} · For #{{ e.original_id }}{% endif %}{% if e.reversal %} · Refunded #{{ e.reversal.id }}{% endif %}</small></div>
+  <strong class="money">{{ e.amount|rupees }}</strong>
+  <button class="light" data-print hidden aria-label="Print receipt {{ e.pk }}">Print</button>
+</div>
 {% if user.role == 'manager' and e.kind == 'sale' and not e.reversal %}
 <details><summary>Refund purchase #{{ e.pk }}</summary>
 <p>Refund {{ e.amount|rupees }} from {{ e.shop.first_name }} to {{ e.student.name }}. This cannot be undone. The reason is visible to the family and shop.</p>
-{% include "action.html" with action="refund" fields=refund target=e.pk text="Confirm full refund" %}
+{% include "action.html" with action="refund" fields=refund target=e.pk text="Confirm full refund" recipient=e.student.name %}
 </details>
 {% endif %}
+</article>
 {% empty %}<p>No matching transactions. <a href="/app/#activity">Show all</a></p>{% endfor %}
 {% if entries.has_other_pages %}<div class="bar line">
   {% if entries.has_previous %}<a href="{% querystring activity=entries.previous_page_number %}#activity">← Newer</a>{% endif %}

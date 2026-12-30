@@ -81,6 +81,8 @@ for (const form of document.querySelectorAll('form[action="/app/charge/"], form[
     };
     if (cards) cards.onchange = () => {
       card.value = cards.value;
+      card.closest("label").hidden = Boolean(card.value);
+      check.hidden = Boolean(card.value);
       output.textContent = "";
       if (card.value) check.click();
     };
